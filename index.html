@@ -79,7 +79,7 @@ if(!items.length)app.appendChild(h('div',{class:'empty'},['還沒有內容，點
 items.forEach(function(it){var del=h('button',{class:'btn',style:'margin-left:auto;padding:6px 12px;font-size:13px',onclick:function(ev){ev.stopPropagation();if(del.dataset.c){items=items.filter(function(x){return x!==it});save();viewList()}else{del.dataset.c=1;del.textContent='確定刪除？'}}},['刪除']);
 app.appendChild(h('div',{class:'item',onclick:function(){viewPlay(it)}},[h('div',{class:'thumb'},[it.kind==='yt'||!it.kind?'▶':'🎧']),h('div',{},[h('div',{class:'t'},[it.title]),h('div',{class:'m'},[it.lines.length+' 張字卡 · '+(it.kind==='yt'||!it.kind?'YouTube':'Podcast')])]),del]))})}
 
-function viewImport(){app.innerHTML='';var kind='yt',err=h('div',{class:'err'}),box=h('div');
+function viewImport(){app.innerHTML='';var kind='yt',withText=true,err=h('div',{class:'err'}),box=h('div'),opt=h('div',{class:'row',style:'margin:8px 0'});function drawOpt(){opt.innerHTML='';[[true,'字卡＋逐字稿'],[false,'只要字卡（時間）']].forEach(function(k){opt.appendChild(h('button',{class:'btn'+(withText===k[0]?' on':''),onclick:function(){withText=k[0];drawOpt()}},[k[1]]))})}drawOpt();
 var url=h('input',{placeholder:'貼上連結',inputmode:'url'}),file=h('input',{type:'file',accept:'audio/*,video/*'}),title=h('input',{placeholder:'標題（可留空）'});
 var ta=h('textarea',{placeholder:'選填：貼上整份稿子，我會自動分句成字卡（沒有時間也行，之後在播放頁設定起訖）'});
 var tabs=h('div',{class:'row'});
@@ -87,11 +87,11 @@ function draw(){tabs.innerHTML='';[['yt','YouTube'],['audio','Podcast 音檔']].
 box.innerHTML='';if(kind==='yt'){box.appendChild(h('label',{},['YouTube 連結']));box.appendChild(url)}else{box.appendChild(h('label',{},['上傳音檔（建議，最穩）']));box.appendChild(file);box.appendChild(h('label',{},['或音檔網址（mp3 直連，不一定能播）']));box.appendChild(url)}}
 draw();
 app.appendChild(h('div',{class:'top'},[h('button',{class:'btn',onclick:viewList},['← 返回']),h('button',{class:'btn pri',onclick:function(){
-var it={id:String(Date.now()),kind:kind,title:title.value.trim(),lines:parse(ta.value)};
+var it={id:String(Date.now()),kind:kind,title:title.value.trim(),lines:parse(ta.value)};if(!withText)it.lines.forEach(function(l){l.t=''});
 if(kind==='yt'){var id=vidId(url.value.trim());if(!id){err.textContent='無法辨識 YouTube 連結';return}it.vid=id;it.title=it.title||'YouTube '+id}
 else{var f=file.files&&file.files[0];if(!f&&!url.value.trim()){err.textContent='請選擇音檔或貼上網址';return}if(f){files[it.id]=URL.createObjectURL(f);it.fname=f.name}else it.url=url.value.trim();it.title=it.title||it.fname||'Podcast'}
 items.unshift(it);save();viewPlay(it)}},['匯入'])]));
-app.appendChild(h('div',{class:'panel'},[tabs,box,h('label',{},['標題']),title,h('label',{},['稿子（選填）']),ta,err,
+app.appendChild(h('div',{class:'panel'},[tabs,box,h('label',{},['標題']),title,h('label',{},['稿子（選填）']),ta,h('label',{},['貼上稿子後要產生什麼']),opt,err,
 h('div',{class:'hint'},['沒有稿子也可以：進播放頁後邊聽邊按「✂ 切點」切出一句句字卡，再自己打字。音檔只存在目前這次瀏覽，下次打開要重新選同一個檔案（字卡會保留）。'])]))}
 
 function post(f,a){try{M.fr.contentWindow.postMessage(JSON.stringify({event:'command',func:f,args:a||[]}),'*')}catch(e){}}
