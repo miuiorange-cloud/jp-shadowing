@@ -49,6 +49,7 @@ rt{font-size:.45em;color:var(--mut)}
 .list .l .tm{width:auto;padding:0;font-size:13px}
 .cj .jp{font-size:22px;line-height:2.1}.cj .tr{color:#d6d6da;margin:4px 0}
 .ctrl{flex-wrap:wrap;gap:6px}
+select.btn{padding:10px 8px;font-family:inherit;font-size:15px}
 </style>
 </head>
 <body>
@@ -131,12 +132,15 @@ function mPlay(){mRate();M&&(M.a?M.a.play().catch(function(){msg('音檔無法�
 function mPause(){M&&(M.a?M.a.pause():post('pauseVideo'))}
 function mSeek(t){M&&(M.a?(M.a.currentTime=t):post('seekTo',[t,true]))}
 function msg(t){var m=document.getElementById('msg');if(m)m.textContent=t}
-function onTime(t){curT=t;var l=cur.lines[idx];
+function onTime(t){curT=t;updPB();var l=cur.lines[idx];
 if(loop&&playing&&l&&l.s!=null&&l.e!=null&&t>=l.e-0.05){mSeek(l.s);return}
 if(!loop){for(var i=0;i<cur.lines.length;i++){var c=cur.lines[i];if(c.s!=null&&c.e!=null&&t>=c.s&&t<c.e){if(i!==idx){idx=i;hl(true)}break}}}
 var n=document.getElementById('now');if(n)n.textContent=fmt(t)}
 window.addEventListener('message',function(ev){if(!M||!M.fr||ev.source!==M.fr.contentWindow)return;var d=ev.data;try{if(typeof d==='string')d=JSON.parse(d)}catch(e){return}
-if(!d||d.event!=='infoDelivery'||!d.info)return;if(d.info.playerState!=null)playing=d.info.playerState===1;if(d.info.currentTime!=null)onTime(d.info.currentTime)});
+if(!d||d.event!=='infoDelivery'||!d.info)return;if(d.info.playerState!=null){playing=d.info.playerState===1;updPB()}if(d.info.currentTime!=null)onTime(d.info.currentTime)});
+function updPB(){var p=document.getElementById('pp');if(p)p.textContent=playing?'⏸':'▶'}
+function toggle(){if(playing){mPause();return}var l=cur.lines[idx];if(l&&l.s!=null&&curT>=l.s&&curT<(l.e!=null?l.e:Infinity))mPlay();else playLine(idx)}
+function speedSel(){var s=h('select',{class:'btn',title:'播放速度',onchange:function(){rate=+s.value;mRate()}},[0.5,0.75,1,1.25,1.5].map(function(v){var o=h('option',{value:String(v)},[v+'×']);if(v===rate)o.selected=true;return o}));return s}
 function playLine(i){idx=Math.max(0,Math.min(cur.lines.length-1,i));var l=cur.lines[idx];hl(true);if(!l||l.s==null){msg('這張字卡還沒設定起點');return}msg('');mSeek(l.s);mPlay()}
 function hl(sc){var ls=document.getElementById('ls');if(!ls)return;Array.prototype.forEach.call(ls.children,function(n,i){n.classList.toggle('a',i===idx)});if(sc&&ls.children[idx])ls.children[idx].scrollIntoView({block:'nearest',behavior:'smooth'});var lb=document.getElementById('lb');if(lb)lb.className='btn'+(loop?' on':'')}
 
@@ -165,11 +169,10 @@ app.appendChild(h('div',{class:'hint'},['現在位置：',h('b',{id:'now'},['0:0
 app.appendChild(h('div',{class:'list',id:'ls'}));cards();
 app.appendChild(h('div',{class:'ctrl'},[
 h('button',{class:'btn',onclick:function(){playLine(idx-1)}},['⏮']),
-h('button',{class:'btn pri',onclick:function(){playLine(idx)}},['▶ 本句']),
-h('button',{class:'btn',onclick:function(){playing?mPause():mPlay()}},['⏯']),
+h('button',{class:'btn pri',id:'pp',onclick:toggle},['▶']),
 h('button',{class:'btn',id:'lb',onclick:function(){loop=!loop;if(loop)playLine(idx);hl()}},['🔁']),
 h('button',{class:'btn',onclick:function(){playLine(idx+1)}},['⏭']),
-h('button',{class:'btn',onclick:function(){var R=[0.5,0.75,1,1.25,1.5];rate=R[(R.indexOf(rate)+1)%R.length];mRate();this.textContent=rate+'×'}},[rate+'×']),
+speedSel(),
 h('button',{class:'btn',onclick:cut},['✂ 切點']),
 h('button',{class:'btn',onclick:function(){cur.lines.push({s:null,e:null,t:''});save();cards();idx=cur.lines.length-1;hl(true)}},['＋字卡'])]));
 hl()}
@@ -177,8 +180,25 @@ function cut(){var last=0;cur.lines.forEach(function(l){if(l.e!=null&&l.e>last)l
 if(curT<=last+0.3){msg('現在位置要比上一張字卡的終點更後面');return}
 cur.lines.push({s:last,e:curT,t:''});save();cards();idx=cur.lines.length-1;hl(true);var t=document.querySelectorAll('.ct');t[t.length-1]&&t[t.length-1].focus()}
 
+var tkz=null;
+function getTok(){return tkz?Promise.resolve(tkz):new Promise(function(ok,no){function b(){kuromoji.builder({dicPath:'https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/'}).build(function(e,t){if(e)no(e);else{tkz=t;ok(t)}})}
+if(window.kuromoji)return b();var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js';sc.onload=b;sc.onerror=function(){no(new Error('無法載入字典程式'))};document.head.appendChild(sc)})}
+function hira(x){return x.replace(/[\u30a1-\u30f6]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0x60)})}
+function toSegs(tk,text){var out=[];tk.tokenize(text).forEach(function(t){var sf=t.surface_form,rd=t.reading;
+if(!KANJI.test(sf)||!rd||rd==='*'){out.push([sf,''])}else{var r=hira(rd),pre='',suf='';
+while(sf.length>1&&r.length>1&&!KANJI.test(sf[sf.length-1])&&hira(sf[sf.length-1])===r[r.length-1]){suf=sf[sf.length-1]+suf;sf=sf.slice(0,-1);r=r.slice(0,-1)}
+while(sf.length>1&&r.length>1&&!KANJI.test(sf[0])&&hira(sf[0])===r[0]){pre+=sf[0];sf=sf.slice(1);r=r.slice(1)}
+if(pre)out.push([pre,'']);out.push([sf,r]);if(suf)out.push([suf,''])}});
+var m=[];out.forEach(function(g){var l=m[m.length-1];if(l&&!l[1]&&!g[1])l[0]+=g[0];else m.push([g[0],g[1]])});return m}
+async function trans(text){var r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=zh-TW&dt=t&q='+encodeURIComponent(text));if(!r.ok)throw new Error('翻譯 '+r.status);var j=await r.json();return j[0].map(function(x){return x[0]}).join('')}
+async function genLocal(){if(busy)return;var b=document.getElementById('gen');var todo=cur.lines.filter(function(l){return l.t&&!l.r});if(!todo.length){msg('沒有需要處理的字卡（請先打好逐字稿）');return}
+busy=true;b.disabled=true;
+try{msg('載入假名字典中…第一次約需數十秒');var tk=await getTok();todo.forEach(function(l){l.r=toSegs(tk,l.t)});save();cards();hl();
+var terr=false;for(var i=0;i<todo.length;i++){msg('翻譯中… '+(i+1)+' / '+todo.length);try{todo[i].tr=await trans(todo[i].t)}catch(e){terr=true;break}}
+save();cards();hl();msg(terr?'假名完成；翻譯服務連不上，已略過翻譯':'完成！')}catch(e){msg('失敗：'+((e&&e.message)||e))}
+busy=false;b.disabled=false}
 async function gen(){if(busy)return;var b=document.getElementById('gen');var sample=null;try{sample=await claude.use('sample')}catch(e){}
-if(!sample){msg('目前環境不支援 Claude 產生功能。');return}
+if(!sample){return genLocal()}
 var todo=cur.lines.filter(function(l){return l.t&&!l.r});if(!todo.length){msg('沒有需要處理的字卡（請先打好逐字稿）');return}
 busy=true;b.disabled=true;var N=12;
 try{for(var i=0;i<todo.length;i+=N){msg('處理中… '+Math.min(i+N,todo.length)+' / '+todo.length);var ch=todo.slice(i,i+N);
