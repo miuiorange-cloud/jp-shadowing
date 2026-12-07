@@ -126,7 +126,8 @@ app.appendChild(h('div',{class:'panel'},[tabs,box,h('label',{},['標題']),title
 h('div',{class:'hint'},['沒有稿子也可以：進播放頁後邊聽邊按「✂ 切點」切出一句句字卡，再自己打字。音檔只存在目前這次瀏覽，下次打開要重新選同一個檔案（字卡會保留）。'])]))}
 
 function post(f,a){try{M.fr.contentWindow.postMessage(JSON.stringify({event:'command',func:f,args:a||[]}),'*')}catch(e){}}
-function mPlay(){M&&(M.a?M.a.play().catch(function(){msg('音檔無法播放，請改用上傳檔案')}):post('playVideo'))}
+var rate=1;function mRate(){M&&(M.a?(M.a.playbackRate=rate):post('setPlaybackRate',[rate]))}
+function mPlay(){mRate();M&&(M.a?M.a.play().catch(function(){msg('音檔無法播放，請改用上傳檔案')}):post('playVideo'))}
 function mPause(){M&&(M.a?M.a.pause():post('pauseVideo'))}
 function mSeek(t){M&&(M.a?(M.a.currentTime=t):post('seekTo',[t,true]))}
 function msg(t){var m=document.getElementById('msg');if(m)m.textContent=t}
@@ -168,6 +169,7 @@ h('button',{class:'btn pri',onclick:function(){playLine(idx)}},['▶ 本句']),
 h('button',{class:'btn',onclick:function(){playing?mPause():mPlay()}},['⏯']),
 h('button',{class:'btn',id:'lb',onclick:function(){loop=!loop;if(loop)playLine(idx);hl()}},['🔁']),
 h('button',{class:'btn',onclick:function(){playLine(idx+1)}},['⏭']),
+h('button',{class:'btn',onclick:function(){var R=[0.5,0.75,1,1.25,1.5];rate=R[(R.indexOf(rate)+1)%R.length];mRate();this.textContent=rate+'×'}},[rate+'×']),
 h('button',{class:'btn',onclick:cut},['✂ 切點']),
 h('button',{class:'btn',onclick:function(){cur.lines.push({s:null,e:null,t:''});save();cards();idx=cur.lines.length-1;hl(true)}},['＋字卡'])]));
 hl()}
