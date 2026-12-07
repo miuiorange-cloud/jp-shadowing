@@ -58,7 +58,37 @@ rt{font-size:.45em;color:var(--mut)}
 var app=document.getElementById('app');
 var items=[],cur=null,idx=0,loop=false,playing=false,showTr=true,curT=0,M=null,busy=false,tick=null,files={};
 try{items=JSON.parse(localStorage.getItem('jp-items')||'[]')}catch(e){items=[]}
-function save(){try{localStorage.setItem('jp-items',JSON.stringify(items))}catch(e){}}
+var tomb={},token='',gistId='',syncing=false,timer=null,stat='';
+try{tomb=JSON.parse(localStorage.getItem('jp-del')||'{}');token=localStorage.getItem('jp-token')||'';gistId=localStorage.getItem('jp-gist')||''}catch(e){}
+function persist(){try{localStorage.setItem('jp-items',JSON.stringify(items));localStorage.setItem('jp-del',JSON.stringify(tomb))}catch(e){}}
+function save(){if(cur)cur.u=Date.now();persist();if(token){clearTimeout(timer);timer=setTimeout(sync,3000)}}
+function setStat(t){stat=t;var x=document.getElementById('st');if(x)x.textContent=t}
+function gh(m,p,b){return fetch('https://api.github.com'+p,{method:m,headers:{Authorization:'token '+token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:b?JSON.stringify(b):undefined}).then(function(r){if(!r.ok)throw new Error('GitHub '+r.status);return r.json()})}
+function merge(r){if(!r)return;var rd=r.del||{};Object.keys(rd).forEach(function(k){tomb[k]=Math.max(tomb[k]||0,rd[k])});var map={};items.forEach(function(i){map[i.id]=i});
+(r.items||[]).forEach(function(x){var o=map[x.id];if(!o)items.push(x);else if((x.u||0)>(o.u||0)){Object.keys(o).forEach(function(k){delete o[k]});Object.assign(o,x)}});
+items=items.filter(function(i){return !(tomb[i.id]>(i.u||0))});items.sort(function(a,b){return Number(b.id)-Number(a.id)})}
+async function sync(){if(!token||syncing)return;syncing=true;setStat('同步中…');var FN='jp-shadowing.json';
+try{var id=gistId,remote=null;
+if(!id){var list=await gh('GET','/gists?per_page=100');var g=list.find(function(x){return x.files&&x.files[FN]});if(g)id=g.id}
+if(id){var g2=await gh('GET','/gists/'+id);var f=g2.files[FN];if(f){var txt=f.truncated?await (await fetch(f.raw_url)).text():f.content;try{remote=JSON.parse(txt)}catch(e){}}}
+merge(remote);persist();var content=JSON.stringify({items:items,del:tomb});
+if(id)await gh('PATCH','/gists/'+id,{files:{[FN]:{content:content}}});else{var c=await gh('POST','/gists',{description:'jp-shadowing data',public:false,files:{[FN]:{content:content}}});id=c.id}
+gistId=id;try{localStorage.setItem('jp-gist',id)}catch(e){}
+var d=new Date();stat='☁ 已同步 '+d.getHours()+':'+('0'+d.getMinutes()).slice(-2);if(app.dataset.v==='list')viewList();else setStat(stat)}
+catch(e){setStat('同步失敗：'+e.message+'（請檢查 token）')}
+syncing=false}
+function viewSet(){stop();cur=null;app.dataset.v='set';app.innerHTML='';
+var tk=h('input',{type:'password',placeholder:'貼上 GitHub token（ghp_…）',value:token});
+var fi=h('input',{type:'file',accept:'.json,application/json'});
+fi.addEventListener('change',function(){var f=fi.files[0];if(!f)return;f.text().then(function(t){try{merge(JSON.parse(t));persist();setStat('已匯入備份');if(token)sync()}catch(e){setStat('檔案格式不正確')}})});
+app.appendChild(h('div',{class:'top'},[h('button',{class:'btn',onclick:viewList},['← 返回']),h('h1',{style:'font-size:20px;margin:6px 0'},['同步與備份'])]));
+app.appendChild(h('div',{class:'panel'},[h('label',{},['GitHub token（跨裝置同步）']),tk,
+h('button',{class:'btn pri',onclick:function(){token=tk.value.trim();try{localStorage.setItem('jp-token',token)}catch(e){}if(token)sync();else setStat('已關閉同步')}},['儲存並同步']),
+h('div',{class:'hint',id:'st',style:'margin-top:8px'},[stat]),
+h('div',{class:'hint',style:'margin-top:10px'},['1. 打開 ',h('a',{href:'https://github.com/settings/tokens/new?scopes=gist&description=jp-shadowing',target:'_blank',style:'color:#47b5c7'},['建立 token 頁面']),'（Classic token，只勾 gist），按 Generate 後複製。',h('br'),'2. 貼到上面並按「儲存並同步」。其他裝置貼同一組 token 即可取得同樣資料。',h('br'),'資料存在你 GitHub 帳號的不公開 Gist（知道網址的人才能看），token 只存在各裝置的瀏覽器。音檔本身不會同步，換裝置要重新選檔。'])]));
+app.appendChild(h('div',{class:'panel'},[h('label',{},['手動備份']),
+h('button',{class:'btn',style:'margin:6px 0',onclick:function(){var a=h('a',{href:URL.createObjectURL(new Blob([JSON.stringify({items:items,del:tomb})],{type:'application/json'})),download:'jp-shadowing.json'});document.body.appendChild(a);a.click();a.remove()}},['匯出備份檔']),
+h('div',{},[h('label',{},['匯入備份檔（會與現有資料合併）']),fi])]))}
 function h(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs||{})){if(k==='class')e.className=attrs[k];else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),attrs[k]);else e.setAttribute(k,attrs[k])}
 (kids||[]).forEach(function(c){if(c==null)return;e.appendChild(typeof c==='string'?document.createTextNode(c):c)});return e}
 var KANJI=/[\u4e00-\u9fff\u3005]/;
@@ -73,13 +103,14 @@ if(timed){for(var i=0;i<out.length;i++)out[i].e=i<out.length-1?out[i+1].s:out[i]
 return txt.split(/(?<=[。！？!?])|\n+/).map(function(x){return x.trim()}).filter(Boolean).map(function(t){return {s:null,e:null,t:t}})}
 
 function stop(){clearInterval(tick);M=null}
-function viewList(){stop();cur=null;app.innerHTML='';
-app.appendChild(h('div',{class:'top'},[h('div',{},[h('h1',{},['日語內容']),h('div',{class:'sub'},['影片／Podcast ｜ 字卡 ｜ 假名'])]),h('button',{class:'btn pri',onclick:viewImport},['＋ 匯入'])]));
+function viewList(){stop();cur=null;app.dataset.v='list';app.innerHTML='';
+app.appendChild(h('div',{class:'top'},[h('div',{},[h('h1',{},['日語內容']),h('div',{class:'sub'},['影片／Podcast ｜ 字卡 ｜ 假名'])]),h('div',{class:'row'},[h('button',{class:'btn',onclick:viewSet},['⚙']),h('button',{class:'btn pri',onclick:viewImport},['＋ 匯入'])])]));
+app.appendChild(h('div',{class:'hint',id:'st'},[stat]));
 if(!items.length)app.appendChild(h('div',{class:'empty'},['還沒有內容，點右上角「匯入」']));
-items.forEach(function(it){var del=h('button',{class:'btn',style:'margin-left:auto;padding:6px 12px;font-size:13px',onclick:function(ev){ev.stopPropagation();if(del.dataset.c){items=items.filter(function(x){return x!==it});save();viewList()}else{del.dataset.c=1;del.textContent='確定刪除？'}}},['刪除']);
+items.forEach(function(it){var del=h('button',{class:'btn',style:'margin-left:auto;padding:6px 12px;font-size:13px',onclick:function(ev){ev.stopPropagation();if(del.dataset.c){tomb[it.id]=Date.now();items=items.filter(function(x){return x!==it});save();viewList()}else{del.dataset.c=1;del.textContent='確定刪除？'}}},['刪除']);
 app.appendChild(h('div',{class:'item',onclick:function(){viewPlay(it)}},[h('div',{class:'thumb'},[it.kind==='yt'||!it.kind?'▶':'🎧']),h('div',{},[h('div',{class:'t'},[it.title]),h('div',{class:'m'},[it.lines.length+' 張字卡 · '+(it.kind==='yt'||!it.kind?'YouTube':'Podcast')])]),del]))})}
 
-function viewImport(){app.innerHTML='';var kind='yt',withText=true,err=h('div',{class:'err'}),box=h('div'),opt=h('div',{class:'row',style:'margin:8px 0'});function drawOpt(){opt.innerHTML='';[[true,'字卡＋逐字稿'],[false,'只要字卡（時間）']].forEach(function(k){opt.appendChild(h('button',{class:'btn'+(withText===k[0]?' on':''),onclick:function(){withText=k[0];drawOpt()}},[k[1]]))})}drawOpt();
+function viewImport(){app.dataset.v='imp';app.innerHTML='';var kind='yt',withText=true,err=h('div',{class:'err'}),box=h('div'),opt=h('div',{class:'row',style:'margin:8px 0'});function drawOpt(){opt.innerHTML='';[[true,'字卡＋逐字稿'],[false,'只要字卡（時間）']].forEach(function(k){opt.appendChild(h('button',{class:'btn'+(withText===k[0]?' on':''),onclick:function(){withText=k[0];drawOpt()}},[k[1]]))})}drawOpt();
 var url=h('input',{placeholder:'貼上連結',inputmode:'url'}),file=h('input',{type:'file',accept:'audio/*,video/*'}),title=h('input',{placeholder:'標題（可留空）'});
 var ta=h('textarea',{placeholder:'選填：貼上整份稿子，我會自動分句成字卡（沒有時間也行，之後在播放頁設定起訖）'});
 var tabs=h('div',{class:'row'});
@@ -90,7 +121,7 @@ app.appendChild(h('div',{class:'top'},[h('button',{class:'btn',onclick:viewList}
 var it={id:String(Date.now()),kind:kind,title:title.value.trim(),lines:parse(ta.value)};if(!withText)it.lines.forEach(function(l){l.t=''});
 if(kind==='yt'){var id=vidId(url.value.trim());if(!id){err.textContent='無法辨識 YouTube 連結';return}it.vid=id;it.title=it.title||'YouTube '+id}
 else{var f=file.files&&file.files[0];if(!f&&!url.value.trim()){err.textContent='請選擇音檔或貼上網址';return}if(f){files[it.id]=URL.createObjectURL(f);it.fname=f.name}else it.url=url.value.trim();it.title=it.title||it.fname||'Podcast'}
-items.unshift(it);save();viewPlay(it)}},['匯入'])]));
+it.u=Date.now();items.unshift(it);save();viewPlay(it)}},['匯入'])]));
 app.appendChild(h('div',{class:'panel'},[tabs,box,h('label',{},['標題']),title,h('label',{},['稿子（選填）']),ta,h('label',{},['貼上稿子後要產生什麼']),opt,err,
 h('div',{class:'hint'},['沒有稿子也可以：進播放頁後邊聽邊按「✂ 切點」切出一句句字卡，再自己打字。音檔只存在目前這次瀏覽，下次打開要重新選同一個檔案（字卡會保留）。'])]))}
 
@@ -120,7 +151,7 @@ var d=h('div',{class:'l',onclick:function(){idx=i;hl()}},[
 h('div',{class:'row'},[h('button',{class:'pb',onclick:function(ev){ev.stopPropagation();playLine(i)}},['▶']),h('span',{class:'tm'},['#'+(i+1)]),si,h('button',{class:'mk',onclick:function(){l.s=curT;si.value=fmt(l.s);save()}},['起=現在']),ei,h('button',{class:'mk',onclick:function(){l.e=curT;ei.value=fmt(l.e);save()}},['終=現在']),h('button',{class:'mk',onclick:function(){cur.lines.splice(i,1);save();cards();hl()}},['✕'])]),tx,rb]);
 ls.appendChild(d)});hl()}
 
-function viewPlay(it){stop();cur=it;idx=0;loop=false;playing=false;app.innerHTML='';
+function viewPlay(it){stop();cur=it;idx=0;loop=false;playing=false;app.dataset.v='play';app.innerHTML='';
 app.appendChild(h('div',{class:'top'},[h('button',{class:'btn',onclick:viewList},['← 返回']),h('button',{class:'btn',id:'gen',onclick:gen},['✨ 假名＋翻譯'])]));
 app.appendChild(h('h1',{style:'font-size:19px;margin:12px 0'},[it.title]));
 var vid=h('div',{class:'vid'});
@@ -153,7 +184,7 @@ var res=await sample.json('你是日語老師。對下列每一句日文，輸�
 res.forEach(function(x,k){var l=ch[k];if(!x)return;if(Array.isArray(x.r)&&x.r.map(function(g){return g[0]}).join('')===l.t)l.r=x.r;if(x.tr)l.tr=x.tr});save()}
 cards();hl();msg('完成！')}catch(e){msg('失敗：'+((e&&e.message)||e)+'（已處理的已保存）');save()}
 busy=false;b.disabled=false}
-viewList();
+viewList();if(token)sync();
 })();
 </script>
 </body>
