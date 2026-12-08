@@ -51,6 +51,7 @@ rt{font-size:.45em;color:var(--mut)}
 .ctrl{flex-wrap:wrap;gap:6px}
 select.btn{padding:10px 8px;font-family:inherit;font-size:15px}
 .ref{margin:4px 0}.orig{background:#2a2a2d;border-left:3px solid var(--ac2);border-radius:6px;padding:8px 10px;margin-top:6px;font-size:17px;line-height:1.8}.miss{color:#ff8a8a;background:#4a2a2e;border-radius:3px}
+.tg{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding:8px 0;margin:6px 0;border-bottom:1px solid #2e2e30}
 </style>
 </head>
 <body>
@@ -129,6 +130,7 @@ h('div',{class:'hint'},['沒有稿子也可以：進播放頁後邊聽邊按「�
 
 function post(f,a){try{M.fr.contentWindow.postMessage(JSON.stringify({event:'command',func:f,args:a||[]}),'*')}catch(e){}}
 var rate=1,showRef=false,cancelGen=false;try{showRef=!!localStorage.getItem('jp-ref')}catch(e){}
+var showFg=true;try{showFg=localStorage.getItem('jp-fg')!=='0';showTr=localStorage.getItem('jp-tr')!=='0'}catch(e){}
 function mRate(){M&&(M.a?(M.a.playbackRate=rate):post('setPlaybackRate',[rate]))}
 function mPlay(){mRate();M&&(M.a?M.a.play().catch(function(){msg('音檔無法播放，請改用上傳檔案')}):post('playVideo'))}
 function mPause(){M&&(M.a?M.a.pause():post('pauseVideo'))}
@@ -146,15 +148,17 @@ function speedSel(){var s=h('select',{class:'btn',title:'播放速度',onchange:
 function playLine(i){idx=Math.max(0,Math.min(cur.lines.length-1,i));var l=cur.lines[idx];hl(true);if(!l||l.s==null){msg('這張字卡還沒設定起點');return}msg('');mSeek(l.s);mPlay()}
 function hl(sc){var ls=document.getElementById('ls');if(!ls)return;Array.prototype.forEach.call(ls.children,function(n,i){n.classList.toggle('a',i===idx)});if(sc&&ls.children[idx])ls.children[idx].scrollIntoView({block:'nearest',behavior:'smooth'});var lb=document.getElementById('lb');if(lb)lb.className='btn'+(loop?' on':'')}
 
-function diffNode(mine,orig){var P=/[\s。、，,.!?！？「」『』…・～〜]/,A=Array.from(orig),B=Array.from(mine).filter(function(c){return !P.test(c)}),sp=h('span');
+function diffNode(mine,orig,segs){var P=/[\s。、，,.!?！？「」『』…・～〜]/,A=Array.from(orig),B=Array.from(mine).filter(function(c){return !P.test(c)}),sp=h('span');
 var ia=[];A.forEach(function(c,i){if(!P.test(c))ia.push(i)});var n=ia.length,m=B.length,mk={};
 if(m){var d=[];for(var i=0;i<=n;i++){d.push(new Array(m+1).fill(0))}
 for(i=1;i<=n;i++)for(var j=1;j<=m;j++)d[i][j]=A[ia[i-1]]===B[j-1]?d[i-1][j-1]+1:Math.max(d[i-1][j],d[i][j-1]);
 i=n;j=m;while(i>0&&j>0){if(A[ia[i-1]]===B[j-1]){mk[ia[i-1]]=1;i--;j--}else if(d[i-1][j]>=d[i][j-1])i--;else j--}}
+if(segs){var off=0;segs.forEach(function(g){var chs=Array.from(g[0]),bad=false;chs.forEach(function(c,k){if(m&&!P.test(c)&&!mk[off+k])bad=true});off+=chs.length;var nd=(g[1]&&KANJI.test(g[0]))?h('ruby',{},[g[0],h('rt',{},[g[1]])]):document.createTextNode(g[0]);sp.appendChild(bad?h('span',{class:'miss'},[nd]):nd)});return sp}
 A.forEach(function(c,i){if(!m||P.test(c)||mk[i])sp.appendChild(document.createTextNode(c));else sp.appendChild(h('span',{class:'miss'},[c]))});return sp}
+function togBtn(label,get,set,key){var t=h('button',{class:'btn'+(get()?' on':''),onclick:function(){set(!get());try{localStorage.setItem(key,get()?'1':'0')}catch(e){}t.classList.toggle('on',get());cards();hl()}},[label]);return t}
 function refCtl(){var hasO=cur.lines.some(function(l){return l.o}),hasT=cur.lines.some(function(l){return l.t});
 if(hasO){var t=h('button',{class:'btn'+(showRef?' on':''),onclick:function(){showRef=!showRef;try{localStorage.setItem('jp-ref',showRef?'1':'')}catch(e){}t.classList.toggle('on',showRef);cards();hl()}},['👁 原稿對照']);return t}
-if(hasT){var b=h('button',{class:'btn',onclick:function(){if(!b.dataset.c){b.dataset.c=1;b.textContent='確定？文字移到原稿';return}cur.lines.forEach(function(l){if(l.t){l.o=l.t;l.t='';l.r=null;l.tr=null}});save();viewPlay(cur)}},['📌 存成原稿']);return b}
+if(hasT){var b=h('button',{class:'btn',onclick:function(){if(!b.dataset.c){b.dataset.c=1;b.textContent='確定？文字移到原稿';return}cur.lines.forEach(function(l){if(l.t){l.o=l.t;l.or=l.r;l.otr=l.tr;l.t='';l.r=null;l.tr=null}});save();viewPlay(cur)}},['📌 存成原稿']);return b}
 return null}
 function cards(){var ls=document.getElementById('ls');ls.innerHTML='';
 if(!cur.lines.length)ls.appendChild(h('div',{class:'empty'},['還沒有字卡。邊聽邊按下方「✂ 切點」，或「＋字卡」。']));
@@ -162,18 +166,18 @@ cur.lines.forEach(function(l,i){
 var si=h('input',{class:'ti',value:fmt(l.s),placeholder:'起'}),ei=h('input',{class:'ti',value:fmt(l.e),placeholder:'終'});
 si.addEventListener('change',function(){l.s=pt(si.value);si.value=fmt(l.s);save()});ei.addEventListener('change',function(){l.e=pt(ei.value);ei.value=fmt(l.e);save()});
 var tx=h('textarea',{class:'ct',placeholder:'在這裡打這段時間的逐字稿'});tx.value=l.t||'';
-var rb=h('div',{class:'cj'});function dr(){rb.innerHTML='';if(l.r)rb.appendChild(h('div',{class:'jp'},[ruby(l)]));if(showTr&&l.tr)rb.appendChild(h('div',{class:'tr'},[l.tr]))}
+var rb=h('div',{class:'cj'});function dr(){rb.innerHTML='';if(l.r&&showFg)rb.appendChild(h('div',{class:'jp'},[ruby(l)]));if(showTr&&l.tr)rb.appendChild(h('div',{class:'tr'},[l.tr]))}
 tx.addEventListener('change',function(){l.t=tx.value.trim();l.r=null;l.tr=null;dr();drf();save()});dr();
 var peek=false,ro=h('div',{class:'ref'});
 function drf(){ro.innerHTML='';if(!l.o)return;var sh=showRef||peek;if(!showRef)ro.appendChild(h('button',{class:'mk',onclick:function(){peek=!peek;drf()}},[sh?'🙈 收起原稿':'👁 看原稿']));
-if(sh){var bx=h('div',{class:'orig'},[diffNode(tx.value,l.o)]);if(tx.value.trim())bx.appendChild(h('div',{class:'hint'},['紅字＝你漏打或不一樣']));ro.appendChild(bx)}}
+if(sh){var bx=h('div',{class:'orig'},[diffNode(tx.value,l.o,showFg&&l.or?l.or:null)]);if(showTr&&l.otr)bx.appendChild(h('div',{class:'tr'},[l.otr]));if(tx.value.trim())bx.appendChild(h('div',{class:'hint'},['紅字＝你漏打或不一樣']));ro.appendChild(bx)}}
 drf();tx.addEventListener('input',function(){if(showRef||peek)drf()});
 var d=h('div',{class:'l',onclick:function(){idx=i;hl()}},[
 h('div',{class:'row'},[h('button',{class:'pb',onclick:function(ev){ev.stopPropagation();playLine(i)}},['▶']),h('span',{class:'tm'},['#'+(i+1)]),si,h('button',{class:'mk',onclick:function(){l.s=curT;si.value=fmt(l.s);save()}},['起=現在']),ei,h('button',{class:'mk',onclick:function(){l.e=curT;ei.value=fmt(l.e);save()}},['終=現在']),h('button',{class:'mk',onclick:function(){cur.lines.splice(i,1);save();cards();hl()}},['✕'])]),tx,rb,ro]);
 ls.appendChild(d)});hl()}
 
 function viewPlay(it){stop();cur=it;idx=0;loop=false;playing=false;app.dataset.v='play';app.innerHTML='';
-app.appendChild(h('div',{class:'top'},[h('button',{class:'btn',onclick:viewList},['← 返回']),h('div',{class:'row'},[refCtl(),h('button',{class:'btn',id:'gen',onclick:genBtn},['✨ 假名＋翻譯'])])]));
+app.appendChild(h('div',{class:'top'},[h('button',{class:'btn',onclick:viewList},['← 返回']),h('button',{class:'btn',id:'gen',onclick:genBtn},['✨ 假名＋翻譯'])]));
 app.appendChild(h('h1',{style:'font-size:19px;margin:12px 0'},[it.title]));
 var vid=h('div',{class:'vid'});
 if(it.kind==='yt'||!it.kind){var fr=h('iframe',{allow:'autoplay; encrypted-media',allowfullscreen:'',src:'https://www.youtube.com/embed/'+it.vid+'?enablejsapi=1&playsinline=1&rel=0&origin='+encodeURIComponent(location.origin)});
@@ -182,6 +186,7 @@ else{vid.className='aud';var src=files[it.id]||it.url;
 if(!src){vid.appendChild(h('div',{class:'hint'},['請重新選擇這集的音檔：']));var f=h('input',{type:'file',accept:'audio/*,video/*'});f.addEventListener('change',function(){if(f.files[0]){files[it.id]=URL.createObjectURL(f.files[0]);viewPlay(it)}});vid.appendChild(f);app.appendChild(vid)}
 else{var a=h('audio',{controls:'',src:src,preload:'auto'});a.addEventListener('error',function(){msg('音檔載入失敗，請改用上傳檔案')});vid.appendChild(a);M={a:a};app.appendChild(vid);tick=setInterval(function(){playing=!a.paused;onTime(a.currentTime)},100)}}
 app.appendChild(h('div',{class:'hint'},['現在位置：',h('b',{id:'now'},['0:00.0']),'　',h('span',{id:'msg',class:'err'})]));
+app.appendChild(h('div',{class:'row tg'},[refCtl(),togBtn('あ 假名',function(){return showFg},function(v){showFg=v},'jp-fg'),togBtn('譯 翻譯',function(){return showTr},function(v){showTr=v},'jp-tr')]));
 app.appendChild(h('div',{class:'list',id:'ls'}));cards();
 app.appendChild(h('div',{class:'ctrl'},[
 h('button',{class:'btn',onclick:function(){playLine(idx-1)}},['⏮']),
@@ -216,15 +221,17 @@ w.onmessage=function(ev){var d=ev.data;if(d.ready){clearTimeout(to);ok(function(
 wk={p:p};p.catch(function(){wk=null});return p}
 function genBtn(){if(busy){cancelGen=true;msg('取消中…');return}gen()}
 async function genLocal(){if(busy)return;var b=document.getElementById('gen');var n=cur.lines.length;
-var todo=cur.lines.map(function(l,i){return {l:l,k:(i-idx+n)%n}}).filter(function(x){return x.l.t&&!x.l.r}).sort(function(a,b){return a.k-b.k}).map(function(x){return x.l});
-if(!todo.length){msg('沒有需要處理的字卡（請先打好逐字稿）');return}
+var ord=cur.lines.map(function(l,i){return {l:l,k:(i-idx+n)%n}}).sort(function(a,b){return a.k-b.k});var tasks=[],cache={};
+cur.lines.forEach(function(l){if(l.t&&l.r)cache[l.t]={r:l.r,tr:l.tr};if(l.o&&l.or)cache[l.o]={r:l.or,tr:l.otr}});
+ord.forEach(function(x){var l=x.l;if(l.t&&!l.r)tasks.push({l:l,f:['r','tr'],x:l.t});if(l.o&&!l.or)tasks.push({l:l,f:['or','otr'],x:l.o})});
+if(!tasks.length){msg('沒有需要處理的內容（請先打好逐字稿或匯入原稿）');return}
 busy=true;cancelGen=false;b.textContent='⏹ 取消';var item=cur;
 try{msg('背景載入假名字典中（第一次約需數十秒，期間可繼續操作）…');var tokf;
 try{tokf=await workerTok()}catch(e){msg('背景模式失敗，改用相容模式（處理時畫面可能暫時卡頓）…');await new Promise(function(r){setTimeout(r,50)});var tk=await getTok();tokf=function(t){return Promise.resolve(tk.tokenize(t).map(function(x){return [x.surface_form,x.reading||'']}))}}
-for(var i=0;i<todo.length&&!cancelGen;i++){msg('假名處理中… '+(i+1)+' / '+todo.length+'（可繼續操作）');todo[i].r=toSegs(await tokf(todo[i].t),todo[i].t);if(i%5===4)await new Promise(function(r){setTimeout(r,0)})}
+for(var i=0;i<tasks.length&&!cancelGen;i++){msg('假名處理中… '+(i+1)+' / '+tasks.length+'（可繼續操作）');var t=tasks[i],c=cache[t.x]||(cache[t.x]={});if(!c.r)c.r=toSegs(await tokf(t.x),t.x);t.l[t.f[0]]=c.r;if(i%5===4)await new Promise(function(r){setTimeout(r,0)})}
 save();if(cur===item){cards();hl()}
-var terr=false;for(i=0;i<todo.length&&!cancelGen&&!terr;i+=4){msg('翻譯中… '+Math.min(i+4,todo.length)+' / '+todo.length+'（可繼續操作）');
-await Promise.all(todo.slice(i,i+4).map(function(l){return trans(l.t).then(function(t){l.tr=t}).catch(function(){terr=true})}))}
+var terr=false;for(i=0;i<tasks.length&&!cancelGen&&!terr;i+=4){msg('翻譯中… '+Math.min(i+4,tasks.length)+' / '+tasks.length+'（可繼續操作）');
+await Promise.all(tasks.slice(i,i+4).map(function(t){var c=cache[t.x];if(c.tr!=null){t.l[t.f[1]]=c.tr;return null}return trans(t.x).then(function(r){c.tr=r;t.l[t.f[1]]=r}).catch(function(){terr=true})}))}
 save();if(cur===item){cards();hl()}
 msg(cancelGen?'已取消（已完成的部分已保存）':terr?'假名完成；翻譯服務連不上，已略過翻譯':'完成！')}catch(e){msg('失敗：'+((e&&e.message)||e))}
 busy=false;cancelGen=false;var g=document.getElementById('gen');if(g)g.textContent='✨ 假名＋翻譯'}
