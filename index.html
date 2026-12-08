@@ -50,6 +50,7 @@ rt{font-size:.45em;color:var(--mut)}
 .cj .jp{font-size:22px;line-height:2.1}.cj .tr{color:#d6d6da;margin:4px 0}
 .ctrl{flex-wrap:wrap;gap:6px}
 select.btn{padding:10px 8px;font-family:inherit;font-size:15px}
+.ref{margin:4px 0}.orig{background:#2a2a2d;border-left:3px solid var(--ac2);border-radius:6px;padding:8px 10px;margin-top:6px;font-size:17px;line-height:1.8}.miss{color:#ff8a8a;background:#4a2a2e;border-radius:3px}
 </style>
 </head>
 <body>
@@ -111,7 +112,7 @@ if(!items.length)app.appendChild(h('div',{class:'empty'},['還沒有內容，點
 items.forEach(function(it){var del=h('button',{class:'btn',style:'margin-left:auto;padding:6px 12px;font-size:13px',onclick:function(ev){ev.stopPropagation();if(del.dataset.c){tomb[it.id]=Date.now();items=items.filter(function(x){return x!==it});save();viewList()}else{del.dataset.c=1;del.textContent='確定刪除？'}}},['刪除']);
 app.appendChild(h('div',{class:'item',onclick:function(){viewPlay(it)}},[h('div',{class:'thumb'},[it.kind==='yt'||!it.kind?'▶':'🎧']),h('div',{},[h('div',{class:'t'},[it.title]),h('div',{class:'m'},[it.lines.length+' 張字卡 · '+(it.kind==='yt'||!it.kind?'YouTube':'Podcast')])]),del]))})}
 
-function viewImport(){app.dataset.v='imp';app.innerHTML='';var kind='yt',withText=true,err=h('div',{class:'err'}),box=h('div'),opt=h('div',{class:'row',style:'margin:8px 0'});function drawOpt(){opt.innerHTML='';[[true,'字卡＋逐字稿'],[false,'只要字卡（時間）']].forEach(function(k){opt.appendChild(h('button',{class:'btn'+(withText===k[0]?' on':''),onclick:function(){withText=k[0];drawOpt()}},[k[1]]))})}drawOpt();
+function viewImport(){app.dataset.v='imp';app.innerHTML='';var kind='yt',withText=true,err=h('div',{class:'err'}),box=h('div'),opt=h('div',{class:'row',style:'margin:8px 0'});function drawOpt(){opt.innerHTML='';[[true,'字卡＋預填逐字稿'],[false,'只要字卡（我自己打，原稿可對照）']].forEach(function(k){opt.appendChild(h('button',{class:'btn'+(withText===k[0]?' on':''),onclick:function(){withText=k[0];drawOpt()}},[k[1]]))})}drawOpt();
 var url=h('input',{placeholder:'貼上連結',inputmode:'url'}),file=h('input',{type:'file',accept:'audio/*,video/*'}),title=h('input',{placeholder:'標題（可留空）'});
 var ta=h('textarea',{placeholder:'選填：貼上整份稿子，我會自動分句成字卡（沒有時間也行，之後在播放頁設定起訖）'});
 var tabs=h('div',{class:'row'});
@@ -119,7 +120,7 @@ function draw(){tabs.innerHTML='';[['yt','YouTube'],['audio','Podcast 音檔']].
 box.innerHTML='';if(kind==='yt'){box.appendChild(h('label',{},['YouTube 連結']));box.appendChild(url)}else{box.appendChild(h('label',{},['上傳音檔（建議，最穩）']));box.appendChild(file);box.appendChild(h('label',{},['或音檔網址（mp3 直連，不一定能播）']));box.appendChild(url)}}
 draw();
 app.appendChild(h('div',{class:'top'},[h('button',{class:'btn',onclick:viewList},['← 返回']),h('button',{class:'btn pri',onclick:function(){
-var it={id:String(Date.now()),kind:kind,title:title.value.trim(),lines:parse(ta.value)};if(!withText)it.lines.forEach(function(l){l.t=''});
+var it={id:String(Date.now()),kind:kind,title:title.value.trim(),lines:parse(ta.value)};it.lines.forEach(function(l){l.o=l.t;if(!withText)l.t=''});
 if(kind==='yt'){var id=vidId(url.value.trim());if(!id){err.textContent='無法辨識 YouTube 連結';return}it.vid=id;it.title=it.title||'YouTube '+id}
 else{var f=file.files&&file.files[0];if(!f&&!url.value.trim()){err.textContent='請選擇音檔或貼上網址';return}if(f){files[it.id]=URL.createObjectURL(f);it.fname=f.name}else it.url=url.value.trim();it.title=it.title||it.fname||'Podcast'}
 it.u=Date.now();items.unshift(it);save();viewPlay(it)}},['匯入'])]));
@@ -127,7 +128,8 @@ app.appendChild(h('div',{class:'panel'},[tabs,box,h('label',{},['標題']),title
 h('div',{class:'hint'},['沒有稿子也可以：進播放頁後邊聽邊按「✂ 切點」切出一句句字卡，再自己打字。音檔只存在目前這次瀏覽，下次打開要重新選同一個檔案（字卡會保留）。'])]))}
 
 function post(f,a){try{M.fr.contentWindow.postMessage(JSON.stringify({event:'command',func:f,args:a||[]}),'*')}catch(e){}}
-var rate=1;function mRate(){M&&(M.a?(M.a.playbackRate=rate):post('setPlaybackRate',[rate]))}
+var rate=1,showRef=false,cancelGen=false;try{showRef=!!localStorage.getItem('jp-ref')}catch(e){}
+function mRate(){M&&(M.a?(M.a.playbackRate=rate):post('setPlaybackRate',[rate]))}
 function mPlay(){mRate();M&&(M.a?M.a.play().catch(function(){msg('音檔無法播放，請改用上傳檔案')}):post('playVideo'))}
 function mPause(){M&&(M.a?M.a.pause():post('pauseVideo'))}
 function mSeek(t){M&&(M.a?(M.a.currentTime=t):post('seekTo',[t,true]))}
@@ -144,6 +146,16 @@ function speedSel(){var s=h('select',{class:'btn',title:'播放速度',onchange:
 function playLine(i){idx=Math.max(0,Math.min(cur.lines.length-1,i));var l=cur.lines[idx];hl(true);if(!l||l.s==null){msg('這張字卡還沒設定起點');return}msg('');mSeek(l.s);mPlay()}
 function hl(sc){var ls=document.getElementById('ls');if(!ls)return;Array.prototype.forEach.call(ls.children,function(n,i){n.classList.toggle('a',i===idx)});if(sc&&ls.children[idx])ls.children[idx].scrollIntoView({block:'nearest',behavior:'smooth'});var lb=document.getElementById('lb');if(lb)lb.className='btn'+(loop?' on':'')}
 
+function diffNode(mine,orig){var P=/[\s。、，,.!?！？「」『』…・～〜]/,A=Array.from(orig),B=Array.from(mine).filter(function(c){return !P.test(c)}),sp=h('span');
+var ia=[];A.forEach(function(c,i){if(!P.test(c))ia.push(i)});var n=ia.length,m=B.length,mk={};
+if(m){var d=[];for(var i=0;i<=n;i++){d.push(new Array(m+1).fill(0))}
+for(i=1;i<=n;i++)for(var j=1;j<=m;j++)d[i][j]=A[ia[i-1]]===B[j-1]?d[i-1][j-1]+1:Math.max(d[i-1][j],d[i][j-1]);
+i=n;j=m;while(i>0&&j>0){if(A[ia[i-1]]===B[j-1]){mk[ia[i-1]]=1;i--;j--}else if(d[i-1][j]>=d[i][j-1])i--;else j--}}
+A.forEach(function(c,i){if(!m||P.test(c)||mk[i])sp.appendChild(document.createTextNode(c));else sp.appendChild(h('span',{class:'miss'},[c]))});return sp}
+function refCtl(){var hasO=cur.lines.some(function(l){return l.o}),hasT=cur.lines.some(function(l){return l.t});
+if(hasO){var t=h('button',{class:'btn'+(showRef?' on':''),onclick:function(){showRef=!showRef;try{localStorage.setItem('jp-ref',showRef?'1':'')}catch(e){}t.classList.toggle('on',showRef);cards();hl()}},['👁 原稿對照']);return t}
+if(hasT){var b=h('button',{class:'btn',onclick:function(){if(!b.dataset.c){b.dataset.c=1;b.textContent='確定？文字移到原稿';return}cur.lines.forEach(function(l){if(l.t){l.o=l.t;l.t='';l.r=null;l.tr=null}});save();viewPlay(cur)}},['📌 存成原稿']);return b}
+return null}
 function cards(){var ls=document.getElementById('ls');ls.innerHTML='';
 if(!cur.lines.length)ls.appendChild(h('div',{class:'empty'},['還沒有字卡。邊聽邊按下方「✂ 切點」，或「＋字卡」。']));
 cur.lines.forEach(function(l,i){
@@ -151,13 +163,17 @@ var si=h('input',{class:'ti',value:fmt(l.s),placeholder:'起'}),ei=h('input',{cl
 si.addEventListener('change',function(){l.s=pt(si.value);si.value=fmt(l.s);save()});ei.addEventListener('change',function(){l.e=pt(ei.value);ei.value=fmt(l.e);save()});
 var tx=h('textarea',{class:'ct',placeholder:'在這裡打這段時間的逐字稿'});tx.value=l.t||'';
 var rb=h('div',{class:'cj'});function dr(){rb.innerHTML='';if(l.r)rb.appendChild(h('div',{class:'jp'},[ruby(l)]));if(showTr&&l.tr)rb.appendChild(h('div',{class:'tr'},[l.tr]))}
-tx.addEventListener('change',function(){l.t=tx.value.trim();l.r=null;l.tr=null;dr();save()});dr();
+tx.addEventListener('change',function(){l.t=tx.value.trim();l.r=null;l.tr=null;dr();drf();save()});dr();
+var peek=false,ro=h('div',{class:'ref'});
+function drf(){ro.innerHTML='';if(!l.o)return;var sh=showRef||peek;if(!showRef)ro.appendChild(h('button',{class:'mk',onclick:function(){peek=!peek;drf()}},[sh?'🙈 收起原稿':'👁 看原稿']));
+if(sh){var bx=h('div',{class:'orig'},[diffNode(tx.value,l.o)]);if(tx.value.trim())bx.appendChild(h('div',{class:'hint'},['紅字＝你漏打或不一樣']));ro.appendChild(bx)}}
+drf();tx.addEventListener('input',function(){if(showRef||peek)drf()});
 var d=h('div',{class:'l',onclick:function(){idx=i;hl()}},[
-h('div',{class:'row'},[h('button',{class:'pb',onclick:function(ev){ev.stopPropagation();playLine(i)}},['▶']),h('span',{class:'tm'},['#'+(i+1)]),si,h('button',{class:'mk',onclick:function(){l.s=curT;si.value=fmt(l.s);save()}},['起=現在']),ei,h('button',{class:'mk',onclick:function(){l.e=curT;ei.value=fmt(l.e);save()}},['終=現在']),h('button',{class:'mk',onclick:function(){cur.lines.splice(i,1);save();cards();hl()}},['✕'])]),tx,rb]);
+h('div',{class:'row'},[h('button',{class:'pb',onclick:function(ev){ev.stopPropagation();playLine(i)}},['▶']),h('span',{class:'tm'},['#'+(i+1)]),si,h('button',{class:'mk',onclick:function(){l.s=curT;si.value=fmt(l.s);save()}},['起=現在']),ei,h('button',{class:'mk',onclick:function(){l.e=curT;ei.value=fmt(l.e);save()}},['終=現在']),h('button',{class:'mk',onclick:function(){cur.lines.splice(i,1);save();cards();hl()}},['✕'])]),tx,rb,ro]);
 ls.appendChild(d)});hl()}
 
 function viewPlay(it){stop();cur=it;idx=0;loop=false;playing=false;app.dataset.v='play';app.innerHTML='';
-app.appendChild(h('div',{class:'top'},[h('button',{class:'btn',onclick:viewList},['← 返回']),h('button',{class:'btn',id:'gen',onclick:gen},['✨ 假名＋翻譯'])]));
+app.appendChild(h('div',{class:'top'},[h('button',{class:'btn',onclick:viewList},['← 返回']),h('div',{class:'row'},[refCtl(),h('button',{class:'btn',id:'gen',onclick:genBtn},['✨ 假名＋翻譯'])])]));
 app.appendChild(h('h1',{style:'font-size:19px;margin:12px 0'},[it.title]));
 var vid=h('div',{class:'vid'});
 if(it.kind==='yt'||!it.kind){var fr=h('iframe',{allow:'autoplay; encrypted-media',allowfullscreen:'',src:'https://www.youtube.com/embed/'+it.vid+'?enablejsapi=1&playsinline=1&rel=0&origin='+encodeURIComponent(location.origin)});
@@ -184,19 +200,34 @@ var tkz=null;
 function getTok(){return tkz?Promise.resolve(tkz):new Promise(function(ok,no){function b(){kuromoji.builder({dicPath:'https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/'}).build(function(e,t){if(e)no(e);else{tkz=t;ok(t)}})}
 if(window.kuromoji)return b();var sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js';sc.onload=b;sc.onerror=function(){no(new Error('無法載入字典程式'))};document.head.appendChild(sc)})}
 function hira(x){return x.replace(/[\u30a1-\u30f6]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0x60)})}
-function toSegs(tk,text){var out=[];tk.tokenize(text).forEach(function(t){var sf=t.surface_form,rd=t.reading;
+function toSegs(toks,text){var out=[];toks.forEach(function(t){var sf=t[0],rd=t[1];
 if(!KANJI.test(sf)||!rd||rd==='*'){out.push([sf,''])}else{var r=hira(rd),pre='',suf='';
 while(sf.length>1&&r.length>1&&!KANJI.test(sf[sf.length-1])&&hira(sf[sf.length-1])===r[r.length-1]){suf=sf[sf.length-1]+suf;sf=sf.slice(0,-1);r=r.slice(0,-1)}
 while(sf.length>1&&r.length>1&&!KANJI.test(sf[0])&&hira(sf[0])===r[0]){pre+=sf[0];sf=sf.slice(1);r=r.slice(1)}
 if(pre)out.push([pre,'']);out.push([sf,r]);if(suf)out.push([suf,''])}});
 var m=[];out.forEach(function(g){var l=m[m.length-1];if(l&&!l[1]&&!g[1])l[0]+=g[0];else m.push([g[0],g[1]])});return m}
 async function trans(text){var r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=zh-TW&dt=t&q='+encodeURIComponent(text));if(!r.ok)throw new Error('翻譯 '+r.status);var j=await r.json();return j[0].map(function(x){return x[0]}).join('')}
-async function genLocal(){if(busy)return;var b=document.getElementById('gen');var todo=cur.lines.filter(function(l){return l.t&&!l.r});if(!todo.length){msg('沒有需要處理的字卡（請先打好逐字稿）');return}
-busy=true;b.disabled=true;
-try{msg('載入假名字典中…第一次約需數十秒');var tk=await getTok();todo.forEach(function(l){l.r=toSegs(tk,l.t)});save();cards();hl();
-var terr=false;for(var i=0;i<todo.length;i++){msg('翻譯中… '+(i+1)+' / '+todo.length);try{todo[i].tr=await trans(todo[i].t)}catch(e){terr=true;break}}
-save();cards();hl();msg(terr?'假名完成；翻譯服務連不上，已略過翻譯':'完成！')}catch(e){msg('失敗：'+((e&&e.message)||e))}
-busy=false;b.disabled=false}
+var wk=null,wq={},wid=0;
+function workerTok(){if(wk)return wk.p;var code="self.window=self;importScripts('https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/build/kuromoji.js');var tk=null;kuromoji.builder({dicPath:'https://cdn.jsdelivr.net/npm/kuromoji@0.1.2/dict/'}).build(function(e,t){if(e){postMessage({err:String(e)});return}tk=t;postMessage({ready:1})});onmessage=function(ev){var d=ev.data;postMessage({id:d.id,toks:tk.tokenize(d.text).map(function(t){return [t.surface_form,t.reading||'']})})};";
+var w=new Worker(URL.createObjectURL(new Blob([code],{type:'text/javascript'})));
+var p=new Promise(function(ok,no){var to=setTimeout(function(){no(new Error('timeout'))},120000);
+w.onerror=function(e){clearTimeout(to);no(new Error('worker'))};
+w.onmessage=function(ev){var d=ev.data;if(d.ready){clearTimeout(to);ok(function(text){return new Promise(function(r){var id=++wid;wq[id]=r;w.postMessage({id:id,text:text})})})}else if(d.err){clearTimeout(to);no(new Error(d.err))}else if(wq[d.id]){wq[d.id](d.toks);delete wq[d.id]}}});
+wk={p:p};p.catch(function(){wk=null});return p}
+function genBtn(){if(busy){cancelGen=true;msg('取消中…');return}gen()}
+async function genLocal(){if(busy)return;var b=document.getElementById('gen');var n=cur.lines.length;
+var todo=cur.lines.map(function(l,i){return {l:l,k:(i-idx+n)%n}}).filter(function(x){return x.l.t&&!x.l.r}).sort(function(a,b){return a.k-b.k}).map(function(x){return x.l});
+if(!todo.length){msg('沒有需要處理的字卡（請先打好逐字稿）');return}
+busy=true;cancelGen=false;b.textContent='⏹ 取消';var item=cur;
+try{msg('背景載入假名字典中（第一次約需數十秒，期間可繼續操作）…');var tokf;
+try{tokf=await workerTok()}catch(e){msg('背景模式失敗，改用相容模式（處理時畫面可能暫時卡頓）…');await new Promise(function(r){setTimeout(r,50)});var tk=await getTok();tokf=function(t){return Promise.resolve(tk.tokenize(t).map(function(x){return [x.surface_form,x.reading||'']}))}}
+for(var i=0;i<todo.length&&!cancelGen;i++){msg('假名處理中… '+(i+1)+' / '+todo.length+'（可繼續操作）');todo[i].r=toSegs(await tokf(todo[i].t),todo[i].t);if(i%5===4)await new Promise(function(r){setTimeout(r,0)})}
+save();if(cur===item){cards();hl()}
+var terr=false;for(i=0;i<todo.length&&!cancelGen&&!terr;i+=4){msg('翻譯中… '+Math.min(i+4,todo.length)+' / '+todo.length+'（可繼續操作）');
+await Promise.all(todo.slice(i,i+4).map(function(l){return trans(l.t).then(function(t){l.tr=t}).catch(function(){terr=true})}))}
+save();if(cur===item){cards();hl()}
+msg(cancelGen?'已取消（已完成的部分已保存）':terr?'假名完成；翻譯服務連不上，已略過翻譯':'完成！')}catch(e){msg('失敗：'+((e&&e.message)||e))}
+busy=false;cancelGen=false;var g=document.getElementById('gen');if(g)g.textContent='✨ 假名＋翻譯'}
 async function gen(){if(busy)return;var b=document.getElementById('gen');var sample=null;try{sample=await claude.use('sample')}catch(e){}
 if(!sample){return genLocal()}
 var todo=cur.lines.filter(function(l){return l.t&&!l.r});if(!todo.length){msg('沒有需要處理的字卡（請先打好逐字稿）');return}
